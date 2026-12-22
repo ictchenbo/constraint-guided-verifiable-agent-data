@@ -1,0 +1,22 @@
+{
+  "configurations": {
+    "input": "ex29_config_audit_v1.jsonl",
+    "sha256": "077941537723257a615417672837e17b417a79e87cfa435131eab1b35ab4f7f5"
+  },
+  "html": {
+    "input": "ex30_archive_replay_v1.jsonl",
+    "sha256": "a649477f8d5827cb7fec8fe23c7c11dd2d644b1b24cdab52fcf445fdf68ca347"
+  },
+  "api": {
+    "input": "ex32_api_replay_v1.jsonl",
+    "sha256": "76c2f6ad378f663d0648105408fca53c1e21e6afcac48e7e2c1350cdfa949daa"
+  },
+  "faults": {
+    "input": "ex31_gate_stress_v1.jsonl",
+    "sha256": "3e771606eb0218f24794064e80c2ef03d6c9f07f9aa0b13f111f37436e9cb140"
+  },
+  "historical": {
+    "input": "ex7_framework_verified_tasks_results.json",
+    "sha256": "b326880b7ab082e1f4d44a65e9f6112bfd25fb0926f074f53e801bd9bc5b1234"
+  }
+}

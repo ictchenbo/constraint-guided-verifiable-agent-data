@@ -1,0 +1,387 @@
+% !TEX program = xelatex
+\documentclass[runningheads,orivec]{llncs}
+\usepackage{amsmath,booktabs,tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={A Constrained Framework for Agentic Web Data Collection with a Page-Wide Evidence Check},pdfauthor={Bo Chen}}
+\setlength{\emergencystretch}{1em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\gate}{G_{\mathrm{score}}}
+\newcommand{\contract}{G_{\mathrm{fields}}}
+
+\newcommand{\pagecheck}{G_{\mathrm{page}}}
+
+\begin{document}
+\title{A Constrained Framework for Agentic Web Data Collection with a Page-Wide Evidence Check}
+\titlerunning{Constrained Source-Consistency Web Collection}
+\author{Bo Chen}
+\authorrunning{B. Chen}
+\institute{Institute of Computing Technology, Chinese Academy of Sciences, Beijing, China\\
+\email{chenbo01@ict.ac.cn}}
+\maketitle
+
+\begin{abstract}
+We present a constrained framework for agentic web data collection that makes configuration, entry checks, execution, output gates, fallback, and review explicit. We audit 138 constructed requests, replay 30 HTML tasks on paired snapshots, evaluate ten projected API samples, and run a separate source-consistency audit. The typed prompt selected the reference collector type for 118 requests, but only 38 of those configurations also passed entry validation after adaptation. On the HTML snapshots, adapted configurations matched 137 of 618 requested values per snapshot, whereas site templates obtained all 618. The score gate assigned 0.90 to every clean output and to every output with deliberately misassigned titles. The page-wide title check detected 26 of 30 wrong-title cases. A separate diagnostic compared each field with the value selected by its runtime mapping. It rejected all 60 outputs altered after collection but accepted all 30 outputs generated with deliberately misbound title selectors. Agreement with the configured source can expose assignment errors while leaving a wrong choice of source undetected.
+
+\keywords{Web data extraction \and Source consistency \and Data quality \and Large language models}
+\end{abstract}
+
+\section{Introduction}
+
+A request to collect the science books in an online catalogue leaves several decisions open. Which part of the page represents a book? Should the collector use the abbreviated title visible on the page or the full title stored in a link attribute? Which fields must accompany the title? A collector may identify every book and still omit the stock status from every row. In one evaluated task, this output received a quality score of 0.80 against an acceptance threshold of 0.60.
+
+Web wrappers turn page structures into records~\cite{ferrara2014,kushmerick1997}. Maintaining these programs requires distinguishing changes in the data from changes that invalidate the extraction rules~\cite{kushmerick1999,lerman2003}. Large language models (LLMs) introduce an additional decision before execution. LLM agents can generate scrapers~\cite{autoscraper2024} or turn browser interactions into replayable programs~\cite{weblists2025}. A model can choose a sensible procedure yet omit a parameter required by the executor. Once the configuration runs, conventional checks for missing values can still overlook a misdirected selector.
+
+We present a constrained framework for open-web data collection that makes these decisions explicit. An agent proposes a typed configuration in JavaScript Object Notation (JSON). The framework checks the entry parameters, runs the selected collector, and evaluates its output. If a gate fails, the framework can select a site-specific alternative or refer the case for review. Each stage produces an observable artifact, so the evaluation distinguishes a type error, an incomplete configuration, an extraction error, and a mistaken acceptance.
+
+We ask four questions.
+\begin{enumerate}
+\item[\textbf{RQ1.}] How often does selecting the intended collector type lead to a configuration that satisfies the executor's requirements?
+\item[\textbf{RQ2.}] How many requested values do configurations recover from fixed inputs, and what do adapters, response inspection, and site templates contribute?
+\item[\textbf{RQ3.}] Which errors escape completeness- and page-wide validation, and when can reverting to a stored configuration restore the requested values?
+\item[\textbf{RQ4.}] How does source consistency respond to errors introduced after collection and to incorrect mappings used during collection?
+\end{enumerate}
+
+Our contribution is a constrained collection framework and a task-level evaluation of its control path. The framework separates typed configuration, entry validation, execution, output gates, fallback selection, and review. The audit measures each stage on identical inputs and includes direct execution of site templates as a control. We test two ways to check extracted values. A page-wide check searches for each title among links and headings without consulting the configured title selector. A separate diagnostic uses the runtime mapping to compare each value with its source. By changing either the output or the mapping, we test which errors this comparison can expose.
+
+\section{Related Work}
+
+\paragraph{Wrapper construction and maintenance.}
+Wrapper induction learns extraction rules from examples~\cite{kushmerick1997}. The range of source structures and extraction techniques is surveyed by Ferrara et al.~\cite{ferrara2014}. RAPTURE compares expected and observed wrapper outputs to detect failures~\cite{kushmerick1999}. Lerman et al.~\cite{lerman2003} learn structural patterns for both verification and wrapper reinduction. Our study revisits verification when a model supplies the configuration. We distinguish switching to an existing template from learning a replacement after a structural change. Only the former is evaluated here.
+
+\paragraph{LLM-assisted collection.}
+AutoScraper uses progressive understanding to generate web scrapers~\cite{autoscraper2024}. WebLists evaluates navigation, configuration, and extraction, and BardeenAgent converts interactions into repeatable programs~\cite{weblists2025}. AutoData organizes collection from natural-language instructions across specialized agents~\cite{autodata2025}. Our replay protocol fixes the source and supplies the query when needed. This isolates configuration interpretation and record extraction while excluding source discovery and navigation. The following table is a qualitative related-work inventory. It records the validation evidence described by each source and the evidence actually evaluated in this manuscript. It is not a common-protocol empirical comparison.
+
+\begin{table}[htb]
+\caption{Qualitative inventory of validation mechanisms in related systems. The entries identify the evidence type described by the cited source and its relation to the fixed-page protocol in this paper. This table is not an empirical ranking.}
+\label{tab:systemcomparison}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lYYY@{}}
+\toprule
+System & Generation or replay object & Evidence status & Relation to this protocol \\
+\midrule
+AutoScraper~\cite{autoscraper2024} & Progressive scraper induction & Example or induction signals; no fixed-page independent-witness result here & Not re-run here \\
+WebLists~\cite{weblists2025} & Interaction-to-program replay & Navigation and task-success evaluation; no isolated source-span witness here & Outside fixed-page protocol \\
+AutoData~\cite{autodata2025} & Specialized-agent collection & System-level collection checks described by the source; no fixed-page witness result here & Outside fixed-page protocol \\
+This work & Typed mapping plus adapters & Page-wide title presence and a separate check against the configured source & Fixed-page replay with fallback and review \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Schemas and quality control.}
+Data quality depends on the intended use~\cite{wang1996}. Completeness can be assessed at the schema, column, and population levels~\cite{pipino2002}. PARSE combines schema optimization, code generation, and extraction checks~\cite{parse2025}. Berkane et al.~\cite{berkane2025} integrate human oversight into a pipeline for constructing research datasets. A related question in iterative systems is who supplies feedback. Self-Refine uses model-generated feedback~\cite{madaan2023}, whereas Reflexion incorporates task feedback into verbal reflections~\cite{shinn2023}. The framework uses deterministic policies to select among existing configurations. A separate evaluator compares values against source-derived references after selection. This separation measures how often the operational gates approve an incorrect result.
+
+\section{Constrained Collection Framework with a Source-Consistency Diagnostic}
+\label{sec:method}
+
+The framework has an execution path and a control path. The execution path transforms a request into a typed configuration, adapts and checks its entry parameters, and runs the corresponding collector on the source. The control path evaluates the output, retains it when the gates pass, selects a configured fallback when they fail, or refers the case for review. Here, \emph{constrained} means that the configuration must use one of the typed collector classes, satisfy its required slots, and pass fixed gates and fallback rules. It does not mean that model generation is constrained by decoding. A source-consistency diagnostic is evaluated separately because it uses the runtime mapping as its extraction rule and therefore cannot independently validate that mapping. This separation makes the framework's operational decisions distinct from the evidence used to audit them.
+
+\subsection{From a Request to a Collector}
+
+Let $d$ be a request, $u$ its source address, $F$ the required output fields, and $x$ a captured source response. The generator receives $d$ and produces a configuration $M=(c,p,v)$ consisting of the collector type $c$, runtime parameters $p$, and validation settings $v$. The distinction between $d$ and $F$ matters. A request for a product catalogue can omit fields such as stock and rating that appear in the evaluation schema. Our scores measure agreement with that schema, including requirements left implicit in the request.
+
+Table~\ref{tab:types} summarizes the six collector types. Each task has one reference type. Some requests entail several operations, but the evaluation scores only the primary type. A successful type prediction does not imply that all subsequent operations have been specified.
+
+\begin{table}[htb]
+\caption{Collector types and the number of requests assigned to each. The last column lists examples of configuration information used by the runtime.}
+\label{tab:types}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lrYY@{}}
+\toprule
+Type & Requests & Collection unit & Runtime information\\
+\midrule
+Search & 31 & Ranked search result & Query and link selectors\\
+List & 29 & Repeated page item & Item selector and fields\\
+Detail & 15 & Single page & Field mappings\\
+API & 35 & JSON record & Record path and keys\\
+Interactive & 15 & Rendered view & Browser actions\\
+File & 13 & Downloadable object & File format\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The runtime selects a collector by type and checks a subset of the parameters required by that collector before execution. For example, list collection requires an item selector, whereas detail extraction can pass with a source address and a nonempty field mapping. An application programming interface (API) configuration must specify where the records begin in a response. We call this check \emph{entry validation}. It cannot establish whether a selector matches an element or whether the selected value has the desired meaning.
+
+A deterministic adapter resolves supported aliases, translates selector and attribute syntax, and factors out a common array path when the mappings specify one. For example, paths of the form \texttt{docs[*].title} and \texttt{docs[*].year} identify a shared array. This step has no access to reference values. A separate API variant inspects the response structure, as described in Sect.~\ref{sec:api}.
+
+\subsection{Decisions Before and After Execution}
+
+Figure~\ref{fig:design} separates operational checks from evaluation. We supply the source address to every configuration in the execution experiments. For a fixed input $x$ and source $u$, the executor returns records that we project onto $F$ for scoring. Missing output keys become empty strings. We use the same quality rule across methods, regardless of a threshold suggested by a generator.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[font=\small,>={Stealth[length=1.6mm]},
+box/.style={draw=black!70,rounded corners=1.5pt,align=center,minimum height=10mm,inner sep=2pt,text width=23mm,fill=black!3},
+pathline/.style={->,semithick,draw=black!80}]
+\node[box] (config) at (0,0) {Typed\\configuration};
+\node[box] (entry) at (2.96,0) {Adapt and\\check inputs};
+\node[box] (execute) at (5.92,0) {Execute on\\fixed input};
+\node[box] (score) at (8.88,0) {Check\\output};
+\draw[pathline] (config)--(entry);
+\draw[pathline] (entry)--(execute);
+\draw[pathline] (execute)--(score);
+\node[box,fill=white] (fallback) at (2.96,-1.65) {Stored\\template};
+\node[box,fill=black!9] (final) at (8.88,-1.65) {Selection or\\review};
+\draw[pathline] (score)--(final);
+\draw[pathline] (score.south west) -- ++(-.34,-.33) -| node[pos=.21,fill=white,inner sep=1pt,font=\footnotesize]{On failure} ([xshift=9mm]fallback.north);
+\draw[pathline] (fallback.north) -- (entry.south);
+\draw[densely dashed,black!55] (-1.2,-2.48)--(10.1,-2.48);
+\node[font=\footnotesize,anchor=west] at (-1.2,-2.78) {Evaluation only};
+\node[box,text width=35mm] (ref) at (3.4,-3.17) {Source records +\\runtime mapping};
+\node[box,text width=32mm] (comp) at (8.88,-3.17) {Evidence comparison};
+\draw[pathline] (ref)--(comp);
+\draw[pathline] (final)--(comp);
+\end{tikzpicture}
+\caption{Operational architecture of the constrained collection framework. The execution path produces records, the control path applies gates and fallback or review decisions, and source records and the runtime mapping support an offline diagnostic only; they do not enter the runtime decision path.}
+\label{fig:design}
+\end{figure}
+
+\paragraph{Score gate.}
+The score gate $\gate$ accepts an output when $Q\geq 0.60$. The weights and threshold are fixed engineering choices used by the framework. Let $S$ be the mean fraction of required fields whose values evaluate to true in Python, and $L$ the fraction of records for which the combined string length of those fields exceeds ten characters. The content component is $C=0.6S+0.4L$. The score is
+\begin{equation}
+Q=0.35S+0.25C+0.20W+0.10A+0.10E .
+\label{eq:score}
+\end{equation}
+For each row, the whitespace token count contributes 0, 0.5, or 1 to the mean $W$ for zero, one or two, or at least three tokens, respectively. $A$ measures the fraction of records with a nonempty attachment-like field. It is zero for schemas without such fields. The execution component $E$ is $1/(1+e)$ for $e>0$ recorded errors. With no errors it is 1 for nonempty output and 0.5 otherwise. Empty batches receive zero for the other components.
+The score gives field presence two roles, in $S$ and in $C$. Its combined weight is 0.50. If two outputs have equal fill rates, cross the same length and token-count thresholds, and have the same attachment and execution indicators, Eq.~\eqref{eq:score} assigns them equal scores even if every title differs. This observation motivates the paired tests in Sect.~\ref{sec:faults}.
+
+\paragraph{Field and title checks.}
+The field gate $\contract$ requires a score pass, no execution errors, the specified sample size, and a value for every requested field. The expected size is one for a detail collector and five for a list or search collector. The gate rejects nulls, empty strings, and empty lists.
+
+The title gate $\pagecheck$ additionally checks each title against the set of texts and title attributes of links and first- through third-level headings on the page, after normalizing whitespace. A match anywhere on the page suffices. This check uses page evidence independent of the title selector, but does not associate a title with a particular record.
+\paragraph{Source-consistency diagnostic.}
+The source-consistency diagnostic treats the source record as evidence for every output field. Let $n_i$ be the source DOM container aligned with output record $r_i$, and let $m_j$ be the configured selector or attribute mapping for field $j$. It computes
+\begin{equation}
+s_{ij}=\operatorname{Norm}(\operatorname{Extract}(n_i,m_j)), \qquad o_{ij}=\operatorname{Norm}(r_i[j]).
+\label{eq:evidence}
+\end{equation}
+The diagnostic passes only when the output and source-container counts align, every required field has a mapping, and $s_{ij}=o_{ij}$ for every checked pair. It records the selector, source value, observed value, and failure reason for each pair. The diagnostic uses the captured HTML and runtime configuration only, and currently supports HTML list, search, and detail collectors, including metadata rows that are siblings of a list item. This is a configuration-relative diagnostic. If a selector points to the wrong node and the output is generated with that same selector, the equality still holds. It can detect a post-collection assignment mutation, but it cannot independently detect a self-consistent misbinding.
+
+\paragraph{Fallback and rollback.}
+We evaluate two decisions. During configuration selection, a failed gate triggers comparison with a site template. The policy ranks candidates first by gate acceptance and then by $Q$, retaining the initial configuration on a tie. This ranks candidates even when both fail. In the fault protocol, the policy can revert to a stored template. It releases the replacement only if it passes the same gate. If there is no distinct candidate or the replacement fails, the policy flags the case for review. Flags record decisions, not completed human interventions.
+
+\section{Experimental Design}
+\label{sec:design}
+
+\subsection{Tasks and Generation Conditions}
+
+The dataset comprises 138 distinct, constructed Chinese-language descriptions with one reference type and a field list per task. The tasks cover public sources and include recurring patterns such as different categories of the same bookstore. Eighty tasks carry a source-verification flag. The flag identifies tasks with a checked source specification and provides no guarantee about the extracted values. The HTML and API subsets below come from these 80 tasks. They do not constitute additional independent requests.
+
+We compare three sets of 138 normalized configurations. The \emph{rule generator} infers a type and fields from description keywords and fills a predefined template. The \emph{open prompt} requests JSON with a collector type and a mapping from output fields to selectors, paths, or aliases. The \emph{typed prompt} also supplies the six allowed types, keyword hints, a JSON layout, and a restriction to configuration slots. Both model prompts receive the description alone as task-specific input. The typed prompt bundles several instructions, so its comparison with the open prompt does not isolate any one instruction.
+
+The generation condition uses \texttt{deepseek-v4-flash} to produce one JSON configuration per prompt and task at temperature zero. The normalizer maps unrecognized or absent types to detail. The study analyzes normalized configurations rather than raw model responses. It therefore evaluates the stored configuration set and does not estimate generation variability.
+
+For RQ1 we measure agreement with the primary label and macro-$F_1$, the unweighted mean of the six type-specific harmonic means of precision and recall. We check the configuration as stored, after binding the known source address, and after also adapting syntax. We count joint success only when the type agrees and the adapted configuration passes entry validation.
+
+\subsection{Paired HTML Replay}
+\label{sec:html}
+
+The HTML subset contains four DuckDuckGo Lite searches, four Hacker News lists, and 22 Books to Scrape tasks comprising 16 lists and six detail pages. We pair two snapshots of each task, giving 60 page instances. Queries, page markers, categories, or book titles establish page identity. We use the reference records to score extraction accuracy. The source-consistency diagnostic receives no reference values.
+
+We replaced the HTTP transport with a reader for the selected page, supplied the source address and any search term, cleared generated headers and pagination settings, and ran the framework's ordinary configuration loader and collectors. This tests extraction from a known page. It does not assess whether a generated address or query would retrieve that page. Each evaluation reads one page and retains up to five rows for a list or search and one row for a detail page.
+
+Each generator is evaluated with and without the adapter. We also evaluate a rule-based baseline that receives the reference type and fields, and direct execution of site templates that identify page structures and supply selectors for the three sites. The two selection policies start from the adapted typed configuration and use either $\gate$ or $\contract$ to trigger fallback. A configuration selected on the first snapshot is frozen and reused on its paired second snapshot. This protocol measures reuse under a fixed configuration.
+
+\paragraph{Reference construction.}
+A separate XPath implementation reads the expected rows in page order. For example, it takes a book's full title from the link attribute and associates a Hacker News submission with its following metadata row. The collectors use CSS selectors. The two implementations share the underlying pages and conventions, so correlated errors remain possible. We normalize whitespace, rating classes, item identifiers, and the representation of zero comments. Comparisons use the required fields only. Missing rows count as misses. Extra rows preclude an exact task match. The source-consistency diagnostic is evaluated separately from this reference construction.
+
+For task $i$, let $h_i$ be the number of matching requested values and $n_i$ the number of reference values. We report the pooled count $\sum_i h_i$ out of $\sum_i n_i$ and the unweighted mean $\frac{1}{N}\sum_i h_i/n_i$ over $N$ tasks. An exact task requires all requested values in order and the correct row count. A false acceptance occurs when the gate passes an output that fails this exact criterion. These metrics quantify agreement with the specified extraction target, not the factual truth of the source.
+
+\subsection{API Replay}
+\label{sec:api}
+
+The API subset contains four JSONPlaceholder endpoints and six DummyJSON endpoints, each represented by one public GET response. The samples retain the first five records and the requested fields from each response. Each input contains a top-level array or a single named record array. This projection simplifies record discovery and removes distractor fields. All variants use the same 50 records, with 290 requested values in total.
+
+We compare syntax adaptation with two further steps. First, a probe inspects the sample to locate a top-level array or the unique array in an object. It leaves ambiguous cases unresolved. Second, for a mapping to a single source key, the adapter also exposes that key under its original name while preserving the generated alias. Neither step changes the proposed collector type. We count non-API configurations as failures. A control receives the API type and complete target schema. We compare JSON values including their types, so Boolean false and numeric zero are distinct. The collector preserves both and limits output to the configured record budget.
+
+\subsection{Controlled Faults}
+\label{sec:faults}
+
+For each second snapshot, we execute the site template selected from the paired first snapshot. We pair this clean run with three deliberate changes, one at a time. The resulting 120 cases share 30 underlying tasks.
+\begin{enumerate}
+\item \emph{Missing field.} Redirect the search snippet or the list or detail title to a selector that matches no element.
+\item \emph{Wrong title.} Substitute the snippet for a search title, the displayed age for a Hacker News title, or the price for a bookstore title, including detail pages.
+\item \emph{Markup change.} Rename the search snippet class, submission row class, book item class, or description identifier while preserving the content.
+\end{enumerate}
+The first two conditions corrupt the configuration. The third changes the document object model (DOM) and leaves the stored configuration unchanged. The comparison uses the reference for the second snapshot in every condition. These faults have no assumed frequency in routine operation.
+
+\subsection{What Local Agreement Establishes}
+\label{sec:identifiability}
+Let $X$ denote the captured page and $m$ the mapping used by the collector. Suppose record alignment succeeds and every requested field has a mapping. Write $F(X,m)$ for the normalized values recomputed by the diagnostic and $y$ for the normalized output. Under these conditions the diagnostic accepts exactly when $y=F(X,m)$. Consequently, if a faulty mapping $m'$ is used for both collection and verification, then
+\[
+  y'=F(X,m') \quad\Longrightarrow\quad D(X,y',m')=\mathrm{accept},
+\]
+where $D$ denotes the diagnostic. This holds even when $y'$ differs from the intended values $F(X,m)$. In contrast, changing a checked value after collection while holding the mapping fixed breaks the equality whenever the normalized value changes.
+
+A check based only on the page and output must give the same decision for two mappings that produce identical values on that page. The selectors themselves may still be distinguishable. To decide which source was intended in such a case, a checker needs a criterion that treats the selected nodes differently, such as a field role specified independently of the candidate mapping. The page-wide gate can reject some substituted values but cannot resolve identical text at different nodes.
+
+\subsection{Source-Consistency Diagnostic Replay}
+\label{sec:recordreplay}
+We run the diagnostic outside the decision loop. For each task we build a site template from the first snapshot and apply it to both snapshots. The diagnostic receives the captured HTML, requested fields, output records, and runtime configuration. We check the clean output on each page and introduce faults at two different stages.
+
+\paragraph{After collection.}
+We keep the configuration fixed and cyclically shift titles across records on the 48 search and list pages. On the 12 detail pages we exchange the title and description within the single record. These 60 mutations preserve nonempty values.
+
+\paragraph{Before collection.}
+On the second snapshot of each task, we redirect the title mapping and rerun the collector. The diagnostic receives the same altered mapping. The substitute is the snippet for four searches, submission age for four Hacker News lists, price for 16 book lists, and description for six book details. These 30 controls test whether a wrong mapping can pass its own consistency check. The detail cases use descriptions here and prices in the gate experiment in Sect.~\ref{sec:faults}.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{RQ1. Type Agreement and Entry Validation}
+
+The typed prompt matched 118 of 138 reference types (85.5\%), including all 35 API and 15 detail tasks. It also proposed the API type 52 times, so high recall for this type came with 17 false positives. Table~\ref{tab:entry} shows why entry validation alone can be misleading. Of the 102 open-prompt configurations that passed after address binding, only 12 had the correct type. The normalizer assigned 122 of the 138 open-prompt outputs to the comparatively permissive detail category, including any defaults.
+
+\begin{table}[htb]
+\caption{Type and configuration checks on 138 requests. Stored, Bound, and Adapted give entry passes at successive stages. Joint counts adapted passes with the correct type. Only macro-$F_1$ is a rate.}
+\label{tab:entry}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Generator & Type hits & Macro-$F_1$ & Stored & Bound & Adapted & Joint\\
+\midrule
+Rule & 104 & 0.7561 & 0 & 93 & 118 & 84\\
+Open prompt & 26 & 0.1084 & 49 & 102 & 103 & 12\\
+Typed prompt & 118 & 0.8844 & 3 & 15 & 44 & 38\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+After address binding, the typed configurations lacked a record path in 52 cases, an item selector in 27, a search result selector in 18, browser actions in 14, or a file type in 12. Adaptation raised the number of entry passes from 15 to 44. Of the 118 configurations with the correct type, 38 passed after adaptation (32.2\%). The rule generator achieved 84 joint successes, yet none of its stored mappings contained every required field name. A correct type and the minimum parameters thus leave substantial room for extraction errors.
+
+\subsection{RQ2. Field Recovery and Reuse}
+
+\paragraph{HTML extraction.}
+Table~\ref{tab:html} reports results on the second snapshot of each paired task. The first snapshot used the same 618-value denominator. Reference values changed for all eight search and Hacker News tasks and remained the same for the 22 bookstore tasks. Changes may reflect relative timestamps or link parameters. Paired snapshots do not double the number of independent tasks.
+
+\begin{table}[htb]
+\caption{Frozen configurations on the second snapshots. Hits count matched values out of 618. Mean averages within-task match fractions. Exact, Pass, and False count exact tasks, score passes, and inexact score passes out of 30.}
+\label{tab:html}
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Configuration or policy & Hits & Mean & Exact & Pass & False\\
+\midrule
+Rule & 0 & 0.0000 & 0 & 0 & 0\\
+Rule with adapter & 66 & 0.1375 & 0 & 4 & 4\\
+Open prompt & 4 & 0.0044 & 0 & 1 & 1\\
+Open with adapter & 41 & 0.0753 & 0 & 14 & 14\\
+Typed prompt & 0 & 0.0000 & 0 & 0 & 0\\
+Typed with adapter & 137 & 0.2093 & 0 & 9 & 9\\
+\midrule
+Rule baseline with reference type and fields & 160 & 0.2394 & 4 & 15 & 11\\
+Score-triggered fallback & 532 & 0.8677 & 21 & 30 & 9\\
+Field-triggered fallback & 618 & 1.0000 & 30 & 30 & 0\\
+Site templates alone & 618 & 1.0000 & 30 & 30 & 0\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+All 30 stored typed configurations selected the intended HTML collector. After address binding but before syntax adaptation, six of the 30 HTML configurations reached the page; 19 did so after syntax adaptation. The adapted configurations recovered 117 of 438 bookstore values, 15 of 80 search values, and 5 of 100 Hacker News values. None matched every requested value for a task. The science catalogue example illustrates the difference between partial extraction and exact agreement. The adapter recovered 20 of 25 values. All five rows lacked the requested \texttt{stock} key, although the configuration had a mapping named \texttt{availability}. This is a naming mismatch under the specified schema. A semantic matching rule could score it differently.
+
+The score policy substituted templates for 21 tasks and retained nine incomplete outputs. The field policy selected the template for all 30 tasks. Direct template execution obtained the same 618 matches, including all 180 values on the eight tasks whose references changed. The paired control attributes this result to the template information. On these sites, adding model generation before the field policy yielded no additional matches.
+
+\paragraph{API extraction.}
+The typed generator proposed the API type on all ten tasks. Syntax adaptation recovered 20 values. Supplying the record path inferred from the response increased this count to 225, with five exact tasks (Table~\ref{tab:api}). Keeping source names alongside aliases added 20 matches and one exact task. The open prompt produced eight non-API configurations, which limited the effect of path inference.
+
+\begin{table}[htb]
+\caption{Replay of ten projected API samples. Hits use 290 requested JSON values. The last three columns count tasks. The full-schema control receives additional information.}
+\label{tab:api}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Method & Hits & Exact & Pass & False\\
+\midrule
+Typed, address supplied & 0 & 0 & 0 & 0\\
+\quad Add syntax adapter & 20 & 0 & 1 & 1\\
+\quad Add record-path probe & 225 & 5 & 9 & 4\\
+\quad Also keep source names & 245 & 6 & 10 & 4\\
+\midrule
+Rule with all three steps & 20 & 0 & 0 & 0\\
+Open prompt with all three steps & 35 & 1 & 1 & 0\\
+API type and full schema supplied & 290 & 10 & 10 & 0\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+All ten final typed outputs passed the score gate despite four incomplete schemas. The product records lacked rating and stock. The user records lacked address, age, and gender. The recipe records lacked cuisine, instructions, and preparation time. The comment records lacked likes. Together these nine omissions across five rows each account for all 45 missed values. The result illustrates a distinction between locating records and specifying the fields to extract from them.
+
+\subsection{RQ3. Validation Failure and Recovery}
+
+Every clean output scored 0.90. Every counterpart with an incorrect title also scored 0.90. Thus any threshold on this score that accepts the 30 clean outputs must accept all 30 title substitutions. This is an observed equality for the paired cases, independent of the choice of 0.60 as the default threshold. The missing-field scores ranged from 0.7750 to 0.8375. The markup changes produced no records on the 20 list pages, which the score gate rejected. It accepted the ten partially extracted search and detail outputs.
+
+The page-wide title gate detected 26 of the 30 wrong-title outputs (86.7\%). The four escapes were Hacker News lists in which the submission age was itself link text. A page-wide match therefore provided evidence that the value existed on the page, but not that it belonged to the title field of the same record. The stored-template rollback restored 30 missing-field outputs and 26 wrong-title outputs. It did not restore the 30 markup-change cases, which were referred for review.
+Table~\ref{tab:stress} summarizes these gate outcomes.
+
+\begin{table}[htb]
+\caption{Decisions on 30 pages per condition. The three gate columns count incorrect initial outputs accepted. The final columns give successful rollbacks and referrals under the title gate. All gates accepted every clean control.}
+\label{tab:stress}
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{False acceptances} & \multicolumn{2}{c}{Title gate outcome}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-6}
+Fault & Score & Fields & Title & Restored & Review\\
+\midrule
+Missing field & 30 & 0 & 0 & 30 & 0\\
+Wrong title & 30 & 30 & 4 & 26 & 0\\
+Markup change & 10 & 0 & 0 & 0 & 30\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{RQ4. Source-Consistency Diagnostic}
+
+Table~\ref{tab:record} separates the two fault conditions. The diagnostic accepted all 60 clean outputs and rejected every output changed after collection. When the collector and diagnostic shared an incorrect title mapping, however, the diagnostic accepted all 30 outputs. It reported zero field mismatches in each case and detected 0 of 30 misbindings.
+
+\begin{table}[htb]
+\caption{Source-consistency decisions by collector. Clean outputs and post-collection mutations cover both snapshots. Misbindings cover only the second snapshot. An accepted misbinding is a missed error.}
+\label{tab:record}
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Collector & Clean accepted & Mutations rejected & Misbindings accepted\\
+\midrule
+Search & 8/8 & 8/8 & 4/4\\
+List & 40/40 & 40/40 & 20/20\\
+Detail & 12/12 & 12/12 & 6/6\\
+\midrule
+Total & 60/60 & 60/60 & 30/30\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On Hacker News, for example, the altered mapping selects the submission age. Reapplying it retrieves the same age, so the diagnostic passes. The page-wide gate also passes because the age appears as link text. The two checks therefore miss this substitution for different reasons. Tables~\ref{tab:stress} and~\ref{tab:record} share tasks but use different substitutes on the six detail pages, which precludes a direct comparison on 30 identical faults.
+
+\section{Discussion and Limitations}
+
+\paragraph{Where additional information helps.}
+A valid type can still lack a required path. Inspecting an API response helps locate the records but cannot supply requirements the requester left implicit. On HTML pages, the fallback templates encode layout and field conventions. Their construction and maintenance costs remain unmeasured. The diagnostic can verify that a collector preserved the selected values. Its acceptance of all 30 misbindings shows why this check alone cannot establish that the selected nodes serve the requested roles.
+
+\paragraph{Validity of the comparisons.}
+The constructed requests share site layouts and a single language. We have one stored output per prompt and request from one model. Prompt differences extend beyond type hints, and some field lists exceed the descriptions. These results characterize a particular generator--executor interface. Replay favors pages with identifiable snapshots and explicit reference rules. The injected title faults favor a check designed for titles. We report paired counts and treat neither records nor repeated observations as independent trials.
+
+\paragraph{Reference quality and scope.}
+The CSS and XPath rules were developed for the same sites. Agreement may reflect shared assumptions about order, text, or attribute choice. The API samples omit unrelated keys and competing arrays. The title gate requires a title-bearing schema, and the field gate assumes a known sample size. Short result sets could trigger unnecessary referrals. Whitespace token counts are language dependent. The misbinding controls cover one deliberate title substitution per task on three sites. The paired snapshots share layouts, and the faults are constructed. These counts do not estimate the frequency of natural failures or accuracy on new sites.
+
+\paragraph{Future work.}
+Future evaluations should freeze templates before sampling new sites, compare models given identical schemas, and track naturally occurring failures during maintenance. Independently annotated source nodes could test whether record identity and field roles help resolve ambiguous selectors.
+
+\section{Conclusion}
+
+We present a constrained collection framework whose main contribution is an explicit control path from typed configuration through entry validation, execution, output gates, fallback, and review. Across 138 configurations, 38 combined the intended type with a successful adapted entry check. Response inspection improved API extraction, while the best HTML policy selected a site template for all 30 paired tasks. The evaluation exposes a failure in which complete records and records with misassigned values receive identical completeness scores. The implemented page-wide title check rejected 26 of 30 wrong-title cases, while four cases remained because the substituted text also occurred as link text. The source-consistency diagnostic rejected all 60 post-collection mutations yet accepted all 30 self-consistent misbindings. A collector can faithfully copy a value from the wrong node. Verifying that choice requires evidence about the intended field beyond agreement with the configured selector.
+
+\paragraph{Data and reproducibility.}
+The supplement provides task-level outcomes, a record-level audit report, and scripts for offline verification of the numerical tables. The report identifies which page instances were tested for misbinding and records the decision and mismatch count for each tested case. Regenerating the report requires a local runtime, the original task inputs, and the archived snapshots. The supplement excludes these replay dependencies, API payloads, and raw model responses.
+
+\paragraph{Use of AI tools.}
+OpenAI Codex assisted with experiment implementation, analysis, and manuscript preparation. The evaluated model is identified in Sect.~\ref{sec:design}.
+
+\bibliographystyle{splncs04_v10}
+\bibliography{references_v10}
+\end{document}

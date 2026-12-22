@@ -1,0 +1,46 @@
+{
+  "protocol": "ex30_archive_replay_v1 + ex31_gate_stress_v1",
+  "mapping_independent_layer": {
+    "evidence": [
+      "page-wide title presence"
+    ],
+    "wrong_title_cases": 30,
+    "wrong_title_rolled_back": 26,
+    "wrong_title_false_accepts": 4,
+    "detection_rate": 0.8666666666666667,
+    "clean_acceptance": 1.0,
+    "missing_field_rollback": 1.0,
+    "dom_drift_review": 1.0,
+    "wrong_title_by_host": {
+      "lite.duckduckgo.com": 4,
+      "news.ycombinator.com": 4,
+      "books.toscrape.com": 22
+    }
+  },
+  "paired_replay": {
+    "tasks": 30,
+    "page_instances": 60,
+    "sites": [
+      "books.toscrape.com",
+      "lite.duckduckgo.com",
+      "news.ycombinator.com"
+    ],
+    "methods": [
+      "ex7_rules",
+      "feedback_contract",
+      "feedback_q",
+      "ours",
+      "ours_adapt",
+      "rule_template",
+      "rule_template_adapt",
+      "template",
+      "unconstrained_llm",
+      "unconstrained_llm_adapt"
+    ]
+  },
+  "limitations": [
+    "The page-wide title check supplies external evidence but does not certify record-level title ownership.",
+    "Paired snapshots and record references are replay inputs and a separate audit, not additional independent gates.",
+    "No second-model result or completed natural-production-fault replay is included."
+  ]
+}
