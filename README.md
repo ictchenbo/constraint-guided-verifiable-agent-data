@@ -4,7 +4,7 @@ Source code and reproducibility materials for constraint-guided, verifiable agen
 
 ## Repository layout
 
-- `paper/` contains the latest LaTeX source and bibliography files.
+- `paper/` contains the latest LaTeX source and bibliography files. The current manuscript source is `agentic_open_source_collection_en_v16.tex`.
 - `supplement/` contains replay data, audit records, and offline verification scripts.
 
 ## Offline verification

@@ -1,0 +1,78 @@
+\begin{thebibliography}{10}
+\providecommand{\url}[1]{\texttt{#1}}
+\providecommand{\urlprefix}{URL }
+\providecommand{\doi}[1]{https://doi.org/#1}
+
+\bibitem{berkane2025}
+Berkane, T., Charpignon, M.L., Majumder, M.S.: {LLM}-based web data collection
+  for research dataset creation. In: Findings of the Association for
+  Computational Linguistics: EMNLP 2025. pp. 12610--12622. Association for
+  Computational Linguistics (2025). \doi{10.18653/v1/2025.findings-emnlp.674}
+
+\bibitem{weblists2025}
+Bohra, A., Saroyan, M., Melkozerov, D., et~al.: {WebLists}: Extracting
+  structured information from complex interactive websites using executable
+  {LLM} agents. arXiv preprint arXiv:2504.12682  (2025),
+  \url{https://arxiv.org/abs/2504.12682}
+
+\bibitem{ferrara2014}
+Ferrara, E., De~Meo, P., Fiumara, G., Baumgartner, R.: Web data extraction,
+  applications and techniques: A survey. Knowledge-Based Systems  \textbf{70},
+  301--323 (2014). \doi{10.1016/j.knosys.2014.07.007}
+
+\bibitem{autoscraper2024}
+Huang, W., Gu, Z., Peng, C., et~al.: {AutoScraper}: A progressive understanding
+  web agent for web scraper generation. In: Proceedings of the 2024 Conference
+  on Empirical Methods in Natural Language Processing. pp. 2371--2389.
+  Association for Computational Linguistics (2024).
+  \doi{10.18653/v1/2024.emnlp-main.141}
+
+\bibitem{kushmerick1999}
+Kushmerick, N.: Regression testing for wrapper maintenance. In: Proceedings of
+  the Sixteenth National Conference on Artificial Intelligence and Eleventh
+  Conference on Innovative Applications of Artificial Intelligence. pp. 74--79
+  (1999)
+
+\bibitem{kushmerick1997}
+Kushmerick, N., Weld, D.S., Doorenbos, R.B.: Wrapper induction for information
+  extraction. In: Proceedings of the Fifteenth International Joint Conference
+  on Artificial Intelligence. pp. 729--736 (1997)
+
+\bibitem{lerman2003}
+Lerman, K., Minton, S.N., Knoblock, C.A.: Wrapper maintenance: A machine
+  learning approach. Journal of Artificial Intelligence Research  \textbf{18},
+  149--181 (2003). \doi{10.1613/jair.1145}
+
+\bibitem{autodata2025}
+Ma, T., Qian, Y., Zhang, Z., et~al.: {AutoData}: A multi-agent system for open
+  web data collection. In: Advances in Neural Information Processing Systems.
+  vol.~38, pp. 192111--192143 (2025). \doi{10.52202/085713-5769}
+
+\bibitem{madaan2023}
+Madaan, A., Tandon, N., Gupta, P., et~al.: {Self-Refine}: Iterative refinement
+  with self-feedback. In: Advances in Neural Information Processing Systems.
+  vol.~36, pp. 46534--46594 (2023). \doi{10.52202/075280-2019}
+
+\bibitem{pipino2002}
+Pipino, L.L., Lee, Y.W., Wang, R.Y.: Data quality assessment. Communications of
+  the ACM  \textbf{45}(4),  211--218 (2002). \doi{10.1145/505248.506010}
+
+\bibitem{shinn2023}
+Shinn, N., Cassano, F., Gopinath, A., Narasimhan, K., Yao, S.: {Reflexion}:
+  Language agents with verbal reinforcement learning. In: Advances in Neural
+  Information Processing Systems. vol.~36, pp. 8634--8652 (2023).
+  \doi{10.52202/075280-0377}
+
+\bibitem{parse2025}
+Shrimal, A., Jain, A., Chowdhury, S., Yenigalla, P.: {PARSE}: {LLM} driven
+  schema optimization for reliable entity extraction. In: Proceedings of the
+  2025 Conference on Empirical Methods in Natural Language Processing: Industry
+  Track. pp. 2749--2763. Association for Computational Linguistics (2025).
+  \doi{10.18653/v1/2025.emnlp-industry.184}
+
+\bibitem{wang1996}
+Wang, R.Y., Strong, D.M.: Beyond accuracy: What data quality means to data
+  consumers. Journal of Management Information Systems  \textbf{12}(4),  5--33
+  (1996). \doi{10.1080/07421222.1996.11518099}
+
+\end{thebibliography}
